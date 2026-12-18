@@ -105,10 +105,12 @@ Shutdowns the LookerDownloader, must be called when all downloads are complete.
 **Kind**: global typedef  
 **Properties**
 
-| Name       | Type                 | Description                                         |
-| ---------- | -------------------- | --------------------------------------------------- |
-| host       | <code>string</code>  | the host to connect to                              |
-| username   | <code>string</code>  | the username to connect with                        |
-| password   | <code>string</code>  | the password to connect with                        |
-| [headless] | <code>boolean</code> | if puppeteer should run in headless or headful mode |
-| [log]      | <code>any</code>     | a logger to use, by default will use console        |
+| Name         | Type                 | Description                                         |
+| ------------ | -------------------- | --------------------------------------------------- |
+| host         | <code>string</code>  | the host to connect to                              |
+| username     | <code>string</code>  | the username to connect with                        |
+| password     | <code>string</code>  | the password to connect with                        |
+| [totpSecret] | <code>string</code>  | Base32-encoded authenticator secret for TOTP        |
+| [totpCode]   | <code>string</code>  | one-time authenticator code for this login          |
+| [headless]   | <code>boolean</code> | if puppeteer should run in headless or headful mode |
+| [log]        | <code>any</code>     | a logger to use, by default will use console        |

@@ -28,6 +28,16 @@ const addCommonOptions = (cmd) =>
       'the looker password',
       process.env.LOOKER_PASSWORD,
     )
+    .option(
+      '--totp-secret <secret>',
+      'Base32 TOTP secret (or set LOOKER_TOTP_SECRET)',
+      process.env.LOOKER_TOTP_SECRET,
+    )
+    .option(
+      '--totp-code <code>',
+      'one-time authenticator code for this login (or set LOOKER_TOTP_CODE)',
+      process.env.LOOKER_TOTP_CODE,
+    )
     .option('--debug', 'enable headful mode');
 
 const program = new Command();

@@ -16,12 +16,15 @@ import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import puppeteer from 'puppeteer';
 import pRetry from 'p-retry';
+import { generateTotp } from './totp.js';
 
 /**
  * @typedef LookerDownloadConfig The configuration for the looker download function
  * @property {string} host the host to connect to
  * @property {string} username the username to connect with
  * @property {string} password the password to connect with
+ * @property {string} [totpSecret] Base32-encoded authenticator secret for TOTP
+ * @property {string} [totpCode] one-time authenticator code for this login
  * @property {boolean} [headless] if puppeteer should run in headless or headful mode
  * @property {any} [log] a logger to use, by default will use console
  */
@@ -118,7 +121,8 @@ class LookerDownload {
   async login() {
     this.#log.info('Starting virtual browser...');
 
-    const { debug, host, password, username } = this.#config;
+    const { debug, host, password, totpCode, totpSecret, username } =
+      this.#config;
 
     let headless = true;
     if (debug) {
@@ -158,6 +162,32 @@ class LookerDownload {
       this.#page.waitForNavigation(),
       this.#page.click('input[type=submit]'),
     ]);
+
+    const totpSelector =
+      'input[autocomplete="one-time-code"], input[name="totp"], input[name="totpPin"], input[name="otp"], input[name="verification_code"], input[name="verificationCode"]';
+    let totpInput;
+    try {
+      totpInput = await this.#page.waitForSelector(totpSelector, {
+        timeout: 2000,
+      });
+    } catch {
+      // MFA is optional; a normal password login may not present a second-factor prompt.
+    }
+
+    if (totpInput) {
+      if (!totpCode && !totpSecret) {
+        throw new Error(
+          'Looker requested an authenticator code, but none was configured. Set LOOKER_TOTP_CODE or LOOKER_TOTP_SECRET, or pass --totp-code or --totp-secret.',
+        );
+      }
+
+      const code = totpCode || generateTotp(totpSecret);
+      await totpInput.type(code);
+      await Promise.all([
+        this.#page.waitForNavigation().catch(() => {}),
+        totpInput.press('Enter'),
+      ]);
+    }
   }
 
   /**
