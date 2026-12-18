@@ -29,13 +29,17 @@ This is also available as a CLI:
 
     npx @service-unit-469/looker-downloader <download|download-reports> [options]
 
-If your Looker login requires an authenticator-app code, provide the Base32 TOTP
-secret with `--totp-secret` or set `LOOKER_TOTP_SECRET`. For a code from an app
-such as Duo Mobile, pass the current one-time code with `--totp-code` or set
-`LOOKER_TOTP_CODE`. A supplied code takes precedence over a secret and is only
-used when Looker presents an authenticator prompt; it may expire before login
-completes. Prefer environment variables to avoid putting credentials in shell
-history.
+When Looker requests its authenticator code, the CLI detects the `totp` field
+and prompts for the current code.
+
+Looker also offers a trusted-computer option for a limited period. To retain
+that trusted-browser state between runs, set `LOOKER_USER_DATA_DIR` to a private,
+persistent directory.
+
+To provide the current code directly instead of being prompted, use
+`--totp-code` (also accepted as `--topt-code`) or set `LOOKER_TOTP_CODE`. The
+code is used only when Looker presents an authenticator prompt and may expire
+before login completes.
 
 Get more details on the commands and options with:
 
