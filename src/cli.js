@@ -15,6 +15,12 @@ import { readFile } from 'fs/promises';
 import { Command } from 'commander';
 import { LookerDownload } from './looker-download.js';
 
+const normalizeOptions = (options) => ({
+  ...options,
+  totpCode:
+    options.totpCode ?? options.toptCode ?? process.env.LOOKER_TOTP_CODE,
+});
+
 const addCommonOptions = (cmd) =>
   cmd
     .requiredOption('--host <host>', 'the looker host', process.env.LOOKER_HOST)
@@ -28,6 +34,11 @@ const addCommonOptions = (cmd) =>
       'the looker password',
       process.env.LOOKER_PASSWORD,
     )
+    .option(
+      '--totp-code <code>',
+      'one-time authenticator code (or set LOOKER_TOTP_CODE)',
+    )
+    .option('--topt-code <code>', 'alias for --totp-code')
     .option(
       '--user-data-dir <path>',
       'persistent Puppeteer profile directory (prefer LOOKER_USER_DATA_DIR)',
@@ -55,7 +66,7 @@ addCommonOptions(
     'the destination file to download te report',
   )
   .action(async (options) => {
-    const downloader = new LookerDownload(options);
+    const downloader = new LookerDownload(normalizeOptions(options));
     await downloader.login();
     await downloader.downloadReport(
       options.report,
@@ -81,7 +92,7 @@ addCommonOptions(
   )
   .requiredOption('--folder <folder>', 'the folder to download the report')
   .action(async (options) => {
-    const downloader = new LookerDownload(options);
+    const downloader = new LookerDownload(normalizeOptions(options));
     await downloader.login();
     await downloader.downloadReportFiles(
       options.report,
@@ -103,7 +114,7 @@ addCommonOptions(
       'a JSON file containing the reports to download',
     ),
 ).action(async (options) => {
-  const downloader = new LookerDownload(options);
+  const downloader = new LookerDownload(normalizeOptions(options));
   await downloader.login();
 
   const reports = JSON.parse(await readFile(options.input));

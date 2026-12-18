@@ -114,4 +114,5 @@ _**Deprecated**_
 | [userDataDir]               | <code>string</code>   | persistent Puppeteer profile directory               |
 | [rememberDevice]            | <code>boolean</code>  | mark the Looker browser as trusted during TOTP login |
 | [debug]                     | <code>boolean</code>  | enable headful browser mode                          |
+| [totpCode]                  | <code>string</code>   | one-time authenticator code for this login           |
 | [log]                       | <code>any</code>      | a logger to use, by default will use console         |

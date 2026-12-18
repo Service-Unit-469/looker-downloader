@@ -36,6 +36,11 @@ Looker also offers a trusted-computer option for a limited period. To retain
 that trusted-browser state between runs, set `LOOKER_USER_DATA_DIR` to a private,
 persistent directory.
 
+To provide the current code directly instead of being prompted, use
+`--totp-code` (also accepted as `--topt-code`) or set `LOOKER_TOTP_CODE`. The
+code is used only when Looker presents an authenticator prompt and may expire
+before login completes.
+
 Get more details on the commands and options with:
 
     npx @service-unit-469/looker-downloader -h

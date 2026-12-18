@@ -28,6 +28,7 @@ import pRetry from 'p-retry';
  * @property {string} [userDataDir] persistent Puppeteer profile directory
  * @property {boolean} [rememberDevice] mark the Looker browser as trusted during TOTP login
  * @property {boolean} [debug] enable headful browser mode
+ * @property {string} [totpCode] one-time authenticator code for this login
  * @property {any} [log] a logger to use, by default will use console
  */
 
@@ -199,7 +200,9 @@ class LookerDownload {
     }
 
     let code;
-    if (this.#config.authorizationCodeProvider) {
+    if (this.#config.totpCode) {
+      code = this.#config.totpCode;
+    } else if (this.#config.authorizationCodeProvider) {
       code = await this.#config.authorizationCodeProvider({
         host: this.#config.host,
         username: this.#config.username,
