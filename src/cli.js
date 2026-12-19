@@ -11,7 +11,7 @@
  * governing permissions and limitations under the License.
  */
 
-import { readFile } from 'fs/promises';
+import { readFile } from 'node:fs/promises';
 import { Command } from 'commander';
 import { LookerDownload } from './looker-download.js';
 

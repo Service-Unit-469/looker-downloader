@@ -10,12 +10,12 @@
  * governing permissions and limitations under the License.
  */
 import AdmZip from 'adm-zip';
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { sync as glob } from 'glob';
-import { tmpdir } from 'os';
-import { dirname, join, resolve } from 'path';
-import { createInterface } from 'readline/promises';
-import { stdin, stdout } from 'process';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { stdin, stdout } from 'node:process';
 import puppeteer from 'puppeteer';
 import pRetry from 'p-retry';
 
@@ -280,7 +280,7 @@ class LookerDownload {
       if (csvs.length === 0) {
         throw new Error('No CSV files found in the report');
       }
-      const csv = zip.readAsText(csvs[0].entryName);
+      const csv = csvs[0].getData().toString('utf8');
       await writeFile(destination, csv);
       this.#log.info(`Successfully written to: ${destination}`);
     } finally {
@@ -314,7 +314,7 @@ class LookerDownload {
       await mkdir(folder, { recursive: true });
       const files = await Promise.all(
         csvs.map(async (entry) => {
-          const csv = zip.readAsText(entry.entryName);
+          const csv = entry.getData().toString('utf8');
           const parent = dirname(join(folder, entry.entryName));
           await mkdir(parent, { recursive: true });
           const fileName = join(folder, entry.entryName);
