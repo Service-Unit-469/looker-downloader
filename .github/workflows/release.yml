@@ -3,12 +3,17 @@ on:
   push:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
+  issues: write
+  pull-requests: write
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          token: ${{ github.token }}
+          persist-credentials: true
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: '.nvmrc'
@@ -27,5 +32,4 @@ jobs:
       - name: Release
         run: npx semantic-release
         env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-          GH_TOKEN: ${{ secrets.GH_TOKEN}}
+          GH_TOKEN: ${{ github.token }}
