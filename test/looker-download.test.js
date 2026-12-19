@@ -10,92 +10,214 @@
  * governing permissions and limitations under the License.
  */
 
-import dotenv from 'dotenv';
-import { existsSync } from 'fs';
-import { rm, mkdir } from 'fs/promises';
-import assert from 'assert';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import AdmZip from 'adm-zip';
+import puppeteer from 'puppeteer';
 import { LookerDownload } from '../src/looker-download.js';
 
-dotenv.config();
+const host = 'https://looker.example.test';
+const csv = '\uFEFFName,Year\nAndré,2026\n';
 
 describe('Looker Download Tests', function () {
-  this.retries(3);
+  const launch = puppeteer.launch;
+  let archive;
+  let destinationDir;
+  let downloader;
+  let page;
+  let launchOptions;
 
   beforeEach(async function () {
-    if (existsSync('./dist')) {
-      await rm('./dist', { recursive: true });
-    }
-    await mkdir('./dist', { recursive: true });
+    destinationDir = await mkdtemp(join(tmpdir(), 'looker-download-test-'));
+    archive = new AdmZip();
+
+    let downloadPath;
+    page = {
+      url: () => `${host}/dashboards`,
+      _client: () => ({
+        send: async (method, options) => {
+          assert.equal(method, 'Page.setDownloadBehavior');
+          downloadPath = options.downloadPath;
+        },
+      }),
+      goto: async (url) => {
+        if (new URL(url).pathname.endsWith('/downloadzip')) {
+          archive.writeZip(join(downloadPath, 'report.zip'));
+          throw new Error('net::ERR_ABORTED');
+        }
+      },
+    };
+    puppeteer.launch = async (options) => {
+      launchOptions = options;
+      return {
+        newPage: async () => page,
+        close: async () => {},
+      };
+    };
+    downloader = new LookerDownload({ host });
   });
 
-  it('can download successfully', async function () {
-    const downloader = new LookerDownload({
-      host: process.env.LOOKER_HOST,
-      username: process.env.LOOKER_USERNAME,
-      password: process.env.LOOKER_PASSWORD,
-    });
+  afterEach(async function () {
+    puppeteer.launch = launch;
     try {
-      await downloader.login();
-      await downloader.downloadReport(
-        process.env.LOOKER_REPORT,
-        {
-          Year: 'Current Year',
+      await downloader?.close();
+    } finally {
+      if (destinationDir) {
+        await rm(destinationDir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it('downloads the first CSV from a report', async function () {
+    await downloader.login();
+    archive.addFile('README.txt', Buffer.from('Report notes'));
+    archive.addFile('first.csv', Buffer.from(csv));
+    archive.addFile('second.csv', Buffer.from('Name,Year\nJo,2025\n'));
+    const destination = join(destinationDir, 'report.csv');
+
+    await downloader.downloadReport(123, { Year: 'Current Year' }, destination);
+
+    assert.equal(await readFile(destination, 'utf8'), csv);
+  });
+
+  it('downloads all CSVs, including nested files', async function () {
+    await downloader.login();
+    archive.addFile('README.txt', Buffer.from('Report notes'));
+    archive.addFile('first.csv', Buffer.from(csv));
+    archive.addFile('nested/second.csv', Buffer.alloc(0));
+    const first = join(destinationDir, 'first.csv');
+    const second = join(destinationDir, 'nested', 'second.csv');
+
+    const files = await downloader.downloadReportFiles(123, {}, destinationDir);
+
+    assert.deepEqual(files, [first, second]);
+    assert.equal(await readFile(first, 'utf8'), csv);
+    assert.equal(await readFile(second, 'utf8'), '');
+  });
+
+  it('rejects a report with no CSVs without writing a file', async function () {
+    await downloader.login();
+    archive.addFile('README.txt', Buffer.from('Report notes'));
+    const destination = join(destinationDir, 'report.csv');
+
+    await assert.rejects(downloader.downloadReport(123, {}, destination), {
+      message: 'No CSV files found in the report',
+    });
+    await assert.rejects(
+      downloader.downloadReportFiles(123, {}, destinationDir),
+      { message: 'No CSV files found in the report' },
+    );
+    await assert.rejects(readFile(destination), { code: 'ENOENT' });
+  });
+
+  describe('email login', function () {
+    const username = 'test@example.test';
+    const password = 'test-password';
+    let inputs;
+    let challenge;
+    let submittedCode;
+    let remembered;
+
+    beforeEach(function () {
+      inputs = new Map();
+      submittedCode = undefined;
+      remembered = false;
+      challenge = {
+        type: async (value) => inputs.set('totp', value),
+        press: async (key) => {
+          assert.equal(key, 'Enter');
+          submittedCode = inputs.get('totp');
         },
-        './dist/report.csv',
-      );
-    } finally {
-      await downloader.shutdown();
-    }
-
-    assert.ok(existsSync('./dist/report.csv'));
-  }).timeout(60000);
-
-  it('can download multifile successfully', async function () {
-    const downloader = new LookerDownload({
-      host: process.env.LOOKER_HOST,
-      username: process.env.LOOKER_USERNAME,
-      password: process.env.LOOKER_PASSWORD,
-    });
-    let files;
-    try {
-      await downloader.login();
-      files = await downloader.downloadReportFiles(
-        process.env.MULTIFILE_REPORT,
-        {
-          Year: 'Current Year',
+      };
+      Object.assign(page, {
+        url: () => `${host}/login`,
+        waitForSelector: async (selector) => {
+          if (selector !== 'input[name="totp"]') {
+            return { evaluate: async () => 'a' };
+          }
+          if (!challenge || submittedCode) {
+            throw new Error('One-time-code field is absent');
+          }
+          return challenge;
         },
-        './dist',
-      );
-    } finally {
-      await downloader.close();
-    }
-
-    files.forEach((file) => {
-      assert.ok(existsSync(file));
+        waitForNavigation: async () => {},
+        click: async () => {},
+        type: async (selector, value) => inputs.set(selector, value),
+        $: async (selector) => {
+          if (selector === 'input[type="checkbox"][name="remember"]') {
+            return {
+              evaluate: async () => remembered,
+              click: async () => {
+                remembered = true;
+              },
+            };
+          }
+          return null;
+        },
+      });
     });
-  }).timeout(60000);
 
-  it('wont download invalid report', async function () {
-    const downloader = new LookerDownload({
-      host: process.env.LOOKER_HOST,
-      username: process.env.LOOKER_USERNAME,
-      password: process.env.LOOKER_PASSWORD,
-    });
-    try {
+    it('logs in when no one-time code is required', async function () {
+      challenge = null;
+      downloader = new LookerDownload({ host, username, password });
+
       await downloader.login();
-      await assert.rejects(
-        downloader.downloadReport(
-          9999999999,
-          {
-            NOT_A: 'Filter',
-          },
-          './dist/report.csv',
-        ),
-      );
-    } finally {
-      await downloader.close();
-    }
 
-    assert.ok(!existsSync('./dist/report.csv'));
-  }).timeout(240_000);
+      assert.equal(inputs.get('input[name=email]'), username);
+      assert.equal(inputs.get('input[name=password]'), password);
+      assert.equal(submittedCode, undefined);
+    });
+
+    it('submits a supplied code and remembers the browser', async function () {
+      downloader = new LookerDownload({
+        host,
+        username,
+        password,
+        userDataDir: destinationDir,
+        rememberDevice: true,
+        totpCode: ' 123456 ',
+      });
+
+      await downloader.login();
+
+      assert.equal(launchOptions.userDataDir, destinationDir);
+      assert.equal(submittedCode, '123456');
+      assert.equal(remembered, true);
+    });
+
+    it('rejects a nonnumeric code from the provider', async function () {
+      downloader = new LookerDownload({
+        host,
+        username,
+        password,
+        authorizationCodeProvider: async (account) => {
+          assert.deepEqual(account, { host, username });
+          return 'abc';
+        },
+      });
+
+      await assert.rejects(downloader.login(), {
+        message: 'The Looker authorization code must contain only digits.',
+      });
+      assert.equal(submittedCode, undefined);
+    });
+
+    it('rejects a code if the challenge remains visible', async function () {
+      challenge.press = async () => {};
+      downloader = new LookerDownload({
+        host,
+        username,
+        password,
+        totpCode: '123456',
+      });
+
+      await assert.rejects(downloader.login(), {
+        message:
+          'One-time-code authorization did not complete. Check the code and Looker challenge field.',
+      });
+      assert.equal(inputs.get('totp'), '123456');
+    });
+  });
 });
